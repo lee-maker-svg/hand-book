@@ -1,0 +1,887 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0b0b">
+  <title>GAZE — Gesture-Driven Reader</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #171715;
+      --paper: #f1efe9;
+      --paper-shadow: #d7d4ce;
+      --muted: #82817d;
+      --line: rgba(255,255,255,.15);
+      --sans: "Noto Sans", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-width: 320px; min-height: 100%; background: #0b0b0b; }
+    body {
+      min-height: 100svh;
+      color: #eee;
+      overflow: hidden;
+      font-family: var(--sans);
+      background:
+        radial-gradient(ellipse at 50% 48%, rgba(49,49,47,.25), transparent 54%),
+        radial-gradient(ellipse at 50% 105%, rgba(0,0,0,.1), #090909 80%);
+    }
+    button { color: inherit; font: inherit; }
+    .app-shell { min-height: 100svh; display: flex; flex-direction: column; padding: 27px 4.2vw 24px; }
+    .masthead { height: 32px; display: flex; align-items: flex-start; justify-content: space-between; color: #aaa9a4; font-size: 9px; letter-spacing: .16em; text-transform: uppercase; }
+    .brand { color: #e6e4de; }
+    .brand b { font-weight: 400; color: #faf9f4; }
+    .edition { text-align: right; }
+    .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; padding: 8px 0 12px; }
+    .book-wrap { position: relative; width: min(88vw, 1110px, calc(68vh * 1.56)); aspect-ratio: 1.56; perspective: 1700px; }
+    .book {
+      position: absolute; inset: 0; display: flex; overflow: visible; border-radius: 2px; transform-style: preserve-3d;
+      background: #d5d2cc; box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 2px 0 rgba(255,255,255,.12), 0 22px 32px rgba(0,0,0,.55);
+    }
+    .book::before, .book::after { content: ""; position: absolute; z-index: 8; top: 0; bottom: 0; width: 10px; pointer-events: none; }
+    .book::before { left: -5px; background: linear-gradient(90deg, #77746f, #ddd9d2 40%, transparent); opacity: .78; }
+    .book::after { right: -5px; background: linear-gradient(90deg, transparent, #ddd9d2 58%, #77746f); opacity: .7; }
+    .page {
+      position: relative; flex: 1 1 50%; width: 50%; min-width: 0; height: 100%; overflow: hidden;
+      color: var(--ink); background-color: var(--paper);
+      background-image: radial-gradient(ellipse at 18% 22%, rgba(90,84,70,.045), transparent 44%), repeating-linear-gradient(0deg, rgba(50,45,38,.012) 0 1px, transparent 1px 3px);
+    }
+    .page-left { box-shadow: inset -16px 0 20px -22px rgba(0,0,0,.75); }
+    .page-right { box-shadow: inset 16px 0 20px -22px rgba(0,0,0,.75); }
+    .page-content { height: 100%; padding: 4.25% 6.2% 3.4%; display: flex; flex-direction: column; position: relative; }
+    .page-left .page-content { padding-left: 6.5%; padding-right: 5.3%; }
+    .page-right .page-content { padding-left: 5.3%; padding-right: 6.5%; }
+    .page-running { height: 7%; min-height: 15px; display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid rgba(30,29,26,.35); font: 600 clamp(5px,.56vw,7px)/1.3 var(--sans); letter-spacing: .09em; text-transform: uppercase; }
+    .page-running span:last-child { font-weight: 400; }
+    .page-layout { display: grid; grid-template-columns: 31% 1fr; gap: 5.7%; flex: 1; min-height: 0; padding-top: 4.6%; }
+    .page-right .page-layout { grid-template-columns: 21% 1fr; gap: 4.5%; }
+    .side-column { display: flex; flex-direction: column; gap: 11px; min-width: 0; }
+    .page-right .side-column { border-right: 1px solid rgba(20,20,18,.13); padding-right: 8%; }
+    .index-label { font: 600 clamp(5px,.52vw,6.5px)/1.5 var(--sans); letter-spacing: .08em; }
+    .index-list { display: grid; grid-template-columns: 1fr auto; gap: 3px 5px; font: clamp(5px,.51vw,6.3px)/1.2 var(--sans); color: #484742; }
+    .index-list i { font-style: normal; border-bottom: 1px dotted rgba(30,30,26,.4); }
+    .index-list span { text-align: right; }
+    .photo {
+      width: 100%; aspect-ratio: 1.22; position: relative; overflow: hidden; filter: grayscale(1) contrast(1.08);
+      border: 1px solid rgba(30,30,30,.25); background-color: #b5b4af;
+    }
+    .photo::before { content: ""; position: absolute; inset: 0; opacity: .9; mix-blend-mode: multiply; }
+    .photo::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, transparent 0 2px, rgba(255,255,255,.08) 2px 3px), radial-gradient(ellipse at 50% 30%, transparent 15%, rgba(0,0,0,.25)); }
+    .photo-sea { background: linear-gradient(#c9c8c2 0 51%, #777873 52% 53%, #b9b8b1 54% 100%); }
+    .photo-sea::before { background: linear-gradient(178deg, transparent 0 53%, rgba(30,30,30,.34) 54% 56%, transparent 58%), linear-gradient(0deg, rgba(30,30,30,.35), transparent 48%); }
+    .photo-woods { background: linear-gradient(130deg,#aaa 0 30%,#666 31% 41%,#b7b6b0 42% 55%,#555 56% 65%,#a4a39d 66%); }
+    .photo-woods::before { background: repeating-linear-gradient(82deg, transparent 0 14%, rgba(22,22,22,.52) 15% 16%, transparent 17% 29%), linear-gradient(0deg,rgba(25,25,25,.55),transparent 60%); }
+    .photo-street { background: linear-gradient(180deg,#bdbcb6 0 40%,#777873 41% 100%); }
+    .photo-street::before { background: linear-gradient(90deg,rgba(25,25,25,.78) 0 10%,transparent 11% 83%,rgba(25,25,25,.66) 84%), linear-gradient(0deg,rgba(20,20,20,.5),transparent 55%); }
+    .photo-room { background: linear-gradient(180deg,#c8c7c1 0 45%,#777 46% 100%); }
+    .photo-room::before { background: linear-gradient(90deg,transparent 5%,rgba(20,20,20,.55) 6% 8%,transparent 9% 48%,rgba(20,20,20,.48) 49% 52%,transparent 53%), linear-gradient(0deg,rgba(25,25,25,.55),transparent 58%); }
+    .photo-caption { font: clamp(4px,.48vw,6px)/1.35 var(--sans); color: #4a4944; margin-top: 3px; }
+    .text-column { min-width: 0; overflow: hidden; font: clamp(6px,.66vw,8.5px)/1.42 var(--sans); color: #292824; }
+    .chapter { font: 600 clamp(5px,.54vw,7px)/1.4 var(--sans); letter-spacing: .1em; margin-bottom: 7px; }
+    .page-title { font: italic clamp(8px,.9vw,12px)/1.15 var(--sans); margin: 0 0 9px; }
+    .dialogue { margin: 0 0 7px; }
+    .speaker { display: block; margin: 0 0 2px; font: 600 clamp(4.7px,.5vw,6.4px)/1.2 var(--sans); letter-spacing: .1em; }
+    .body-copy { display: block; }
+    .body-copy::first-letter { margin-left: 0; }
+    .folio { position: absolute; bottom: 2%; left: 6.5%; right: 6.5%; display: flex; justify-content: space-between; font: clamp(4px,.48vw,6px)/1 var(--sans); color: #55544e; }
+    .page-left .folio { flex-direction: row-reverse; }
+    .gutter { z-index: 9; position: absolute; top: 0; bottom: 0; left: calc(50% - 13px); width: 26px; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(0,0,0,.12) 38%, rgba(0,0,0,.25) 50%, rgba(255,255,255,.34) 63%, transparent); opacity: .8; }
+    .flip-sheet { display: none; position: absolute; z-index: 12; top: 0; width: 50%; height: 100%; transform-style: preserve-3d; pointer-events: none; }
+    .flip-sheet.turn-forward, .flip-sheet.turn-backward { display: block; }
+    .flip-sheet.hand-dragging, .flip-sheet.hand-settling { display: block; animation: none; will-change: transform; box-shadow: 0 3px 7px rgba(0,0,0,var(--turn-shadow,0)); }
+    .flip-sheet.hand-dragging { transition: none; }
+    .flip-sheet.hand-settling { transition: transform 180ms ease-out; }
+    .flip-sheet.forward { left: 50%; transform-origin: 0% 50%; }
+    .flip-sheet.backward { left: 0; transform-origin: 100% 50%; }
+    .flip-sheet.turn-forward { animation: turn-forward .94s cubic-bezier(.56,.03,.22,1) forwards; }
+    .flip-sheet.turn-backward { animation: turn-backward .94s cubic-bezier(.56,.03,.22,1) forwards; }
+    .flip-sheet.turn-forward .flip-front, .flip-sheet.turn-backward .flip-front { animation: turn-front-face .94s linear forwards; }
+    .flip-sheet.turn-forward .flip-back, .flip-sheet.turn-backward .flip-back { animation: turn-back-face .94s linear forwards; }
+    .flip-face { position: absolute; inset: 0; overflow: visible; backface-visibility: hidden; transform-style: preserve-3d; }
+    .flip-face::before { content: ""; position: absolute; z-index: 5; top: 0; bottom: 0; width: 2px; pointer-events: none; opacity: var(--turn-edge,.16); transition: opacity var(--settle-duration,120ms) linear; background: linear-gradient(90deg, rgba(255,255,255,.72), rgba(70,68,62,.25)); }
+    .flip-face::after { content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: var(--turn-shadow,0); transition: opacity var(--settle-duration,120ms) linear; }
+    .flip-sheet.forward .flip-face::before { right: 0; }
+    .flip-sheet.backward .flip-face::before { left: 0; }
+    .flip-sheet.forward .flip-face::after { background: linear-gradient(90deg, rgba(20,19,17,.62), transparent 58%); }
+    .flip-sheet.backward .flip-face::after { background: linear-gradient(270deg, rgba(20,19,17,.62), transparent 58%); }
+    .flip-face .page { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .flip-back { transform: rotateY(180deg); }
+    .flip-sheet.backward .flip-back { transform: rotateY(-180deg); }
+    @keyframes turn-forward { from { transform: rotateY(0); } to { transform: rotateY(-180deg); } }
+    @keyframes turn-backward { from { transform: rotateY(0); } to { transform: rotateY(180deg); } }
+    @keyframes turn-front-face { 0%, 44% { opacity: 1; } 52%, 100% { opacity: 0; } }
+    @keyframes turn-back-face { 0%, 48% { opacity: 0; } 56%, 100% { opacity: 1; } }
+    .flip-sheet.hand-dragging .flip-face { transition: none; }
+    .flip-sheet.hand-settling .flip-face { transition: opacity var(--settle-duration,120ms) linear; }
+    .spine-glint { z-index: 10; position: absolute; left: calc(50% - 1px); top: 1%; height: 98%; width: 2px; background: rgba(255,255,255,.38); opacity: .5; pointer-events: none; }
+    .nav-arrow { position: absolute; z-index: 15; top: 50%; transform: translateY(-50%); border: 1px solid rgba(245,243,236,.3); width: 37px; height: 37px; border-radius: 50%; background: rgba(12,12,12,.25); color: #dedbd4; cursor: pointer; display: grid; place-items: center; transition: background .2s, border-color .2s, opacity .2s; }
+    .nav-arrow:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.65); }
+    .nav-arrow:disabled { opacity: .25; cursor: default; }
+    .nav-prev { left: -66px; }
+    .nav-next { right: -66px; }
+    .nav-arrow svg { width: 13px; height: 13px; }
+    .controls { min-height: 88px; display: grid; grid-template-columns: minmax(250px,1fr) minmax(250px,1fr) minmax(250px,1fr); align-items: end; gap: 18px; color: #c7c5bf; }
+    .sensor { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .sensor-preview { position: relative; width: 102px; height: 66px; flex: none; overflow: hidden; background: #151515; border: 1px solid rgba(255,255,255,.17); }
+    .sensor-preview video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); opacity: .8; }
+    .sensor-preview::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg,transparent 55%,rgba(0,0,0,.28)); pointer-events: none; }
+    .sensor-copy { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .sensor-title { font-size: 8px; letter-spacing: .13em; text-transform: uppercase; color: #aaa9a2; }
+    .sensor-status { font-size: 9px; line-height: 1.4; color: #eeece6; }
+    .sensor-buttons { display: flex; align-items: center; gap: 6px; }
+    .control-button { padding: 7px 9px; border: 1px solid rgba(255,255,255,.24); background: transparent; color: #e5e2dc; font-size: 8px; cursor: pointer; transition: background .15s; }
+    .control-button:hover:not(:disabled) { background: rgba(255,255,255,.09); }
+    .control-button.primary { background: #e7e4dd; border-color: #e7e4dd; color: #151515; }
+    .control-button.mode-selected { border-color: #d7d3ca; color: #fff; box-shadow: inset 0 -1px #d7d3ca; }
+    .control-button:disabled { opacity: .35; cursor: default; }
+    .reading-note { justify-self: center; text-align: center; font-size: 8px; line-height: 1.8; color: #777671; letter-spacing: .03em; }
+    .reading-note strong { font-weight: 400; color: #c9c7c1; }
+    .page-counter { justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; color: #bdbbb4; font-size: 9px; }
+    .page-counter strong { font-size: 8px; font-weight: 400; color: #f2f0ea; letter-spacing: .08em; white-space: nowrap; }
+    .progress-track { width: 136px; height: 1px; background: rgba(255,255,255,.2); }
+    .progress-fill { height: 1px; width: 25%; background: #dedbd4; transition: width .5s; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+    @media (max-width: 900px) {
+      .app-shell { padding: 21px 4vw 18px; }
+      .book-wrap { width: min(84vw, 1110px, calc(62vh * 1.56)); }
+      .nav-prev { left: -48px; } .nav-next { right: -48px; }
+      .nav-arrow { width: 31px; height: 31px; }
+      .controls { grid-template-columns: 1fr auto; gap: 10px; }
+      .reading-note { display: none; }
+      .sensor-preview { width: 86px; height: 56px; }
+    }
+    @media (max-width: 600px) {
+      body { overflow: auto; }
+      .app-shell { min-height: 100svh; padding: 18px 16px 16px; }
+      .masthead { font-size: 7px; height: 26px; }
+      .edition { max-width: 45%; }
+      .stage { min-height: 55svh; padding: 0; }
+      .book-wrap { width: 91vw; max-height: none; aspect-ratio: .78; perspective: 1200px; }
+      .book { background: transparent; display: block; }
+      .book::before, .book::after, .gutter, .spine-glint { display: none; }
+      .page { display: none; }
+      .page-left { display: block; position: absolute; inset: 0; width: 100%; box-shadow: none; }
+      .page-right { display: none; }
+      .page-content { padding: 6% 7% 4%; }
+      .page-running { min-height: 18px; font-size: 7px; }
+      .page-layout { grid-template-columns: 31% 1fr; gap: 6%; padding-top: 6%; }
+      .page-right .page-layout { grid-template-columns: 21% 1fr; }
+      .text-column { font-size: 9px; line-height: 1.42; }
+      .chapter { font-size: 7px; }
+      .page-title { font-size: 14px; }
+      .speaker { font-size: 6px; }
+      .index-label,.index-list { font-size: 6px; }
+      .photo-caption,.folio { font-size: 6px; }
+      .nav-prev { left: 5px; } .nav-next { right: 5px; }
+      .nav-arrow { top: auto; bottom: -47px; transform: none; }
+      .controls { grid-template-columns: 1fr auto; min-height: 92px; align-items: center; }
+      .sensor { gap: 8px; }
+      .sensor-preview { width: 74px; height: 49px; }
+      .sensor-title { font-size: 7px; }
+      .sensor-status { font-size: 8px; }
+      .control-button { font-size: 7px; padding: 6px; }
+      .page-counter { font-size: 8px; }
+      .progress-track { width: 75px; }
+      .flip-sheet { width: 100%; height: 100%; left: 0 !important; }
+      .flip-sheet.hand-dragging, .flip-sheet.hand-settling { display: block !important; }
+      .flip-face .page { display: block !important; width: 100%; height: 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <header class="masthead">
+      <div class="brand"><b>GAZE</b> / BOOK 01</div>
+      <div class="edition">GESTURE-DRIVEN READING &nbsp;·&nbsp; 2025</div>
+    </header>
+
+    <section class="stage" aria-label="Gaze-driven book reader">
+      <div class="book-wrap" id="bookWrap">
+        <button class="nav-arrow nav-prev" id="previous" aria-label="Previous spread">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3 5 8l5 5" stroke="currentColor" stroke-width="1.2"/></svg>
+        </button>
+        <div class="book" id="book">
+          <article class="page page-left" id="leftPage" aria-label="Left page"></article>
+          <article class="page page-right" id="rightPage" aria-label="Right page"></article>
+          <div class="gutter"></div><div class="spine-glint"></div>
+          <div class="flip-sheet forward" id="flipForward" aria-hidden="true">
+            <div class="flip-face flip-front" id="forwardFront"></div><div class="flip-face flip-back" id="forwardBack"></div>
+          </div>
+          <div class="flip-sheet backward" id="flipBackward" aria-hidden="true">
+            <div class="flip-face flip-front" id="backwardFront"></div><div class="flip-face flip-back" id="backwardBack"></div>
+          </div>
+        </div>
+        <button class="nav-arrow nav-next" id="next" aria-label="Next spread">
+          <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3 5 5-5 5" stroke="currentColor" stroke-width="1.2"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <footer class="controls">
+      <section class="sensor" aria-label="Page control mode">
+        <div class="sensor-preview" id="previewFrame">
+          <video id="camera" autoplay muted playsinline aria-label="Camera preview"></video>
+        </div>
+        <div class="sensor-copy">
+          <div class="sensor-title">INPUT <span aria-hidden="true">·</span> <span id="sensorMode">RIGHT HAND · OFF</span></div>
+          <div class="sensor-status" id="sensorStatus" aria-live="polite">Enable the camera, then move your right hand</div>
+          <div class="sensor-buttons">
+            <button class="control-button" id="gazeMode" aria-pressed="false">Gaze</button>
+            <button class="control-button mode-selected" id="handMode" aria-pressed="true">Right hand</button>
+            <button class="control-button primary" id="cameraToggle">Enable camera</button>
+          </div>
+        </div>
+      </section>
+      <div class="reading-note" id="readingNote"><strong>Move your right hand</strong> left or right<br>The page follows its position and speed</div>
+      <div class="page-counter"><strong id="pageLabel">PAGE 001 / 100</strong><span class="progress-track"><span class="progress-fill" id="progress"></span></span></div>
+    </footer>
+    <div class="sr-only" id="announcer" aria-live="polite"></div>
+  </main>
+
+  <script>
+    const sceneTitles = [
+      "The House at Low Tide", "A Map of Missing Rooms", "Instructions for the Night Watch", "The Unclaimed Photograph", "A Record of Small Weather",
+      "The Visitor's Key", "Quiet Hours", "The Western Stair", "An Index of Lost Voices", "The Window Facing North",
+      "The Last Train Home", "Notes on an Empty Table", "The Light in the Archive", "A Field Guide to Silence", "Names Written in Rain",
+      "The Blue Door", "The Clockmaker's Ledger", "A Room Kept Ready", "The Witness Map", "An Unsent Letter",
+      "The Garden After Winter", "A Catalogue of Footsteps", "The Sleeping District", "The Narrow Passage", "Before the Morning"
+    ];
+    const storyLines = [
+      "I found the {object} behind the {place}. The dust around it was untouched.",
+      "You said the {object} had never been here. I wrote it down because you sounded certain.",
+      "At {time}, the house made a sound like someone turning a page.",
+      "Nothing in the photograph moves, but each morning the figure is closer to the door.",
+      "There are two versions of this room in the archive. Neither one includes the window.",
+      "I kept the light on until dawn. By then, the hallway had disappeared from the map.",
+      "If you hear your name from the garden, wait for the second voice before answering.",
+      "The label says {place}, though I have never seen it on any map.",
+      "We can agree on the date. The hour is where our stories begin to separate.",
+      "Someone has underlined the same sentence in every copy: Leave the door as you found it.",
+      "I remember a blue coat, a wet sleeve, and the sound of keys falling into water.",
+      "The clock stopped at {time}. Its hands have not moved, but the shadow has.",
+      "When I opened the drawer, the letter was warm as if someone had just been holding it.",
+      "We recorded the room in silence. Playback returned a chair being dragged across the floor.",
+      "The missing page is listed in the index. Its number changes whenever the book is closed.",
+      "I asked the night guard if he had seen anyone. He asked which night I meant.",
+      "The {object} is still where you left it. Only the room around it has changed.",
+      "A narrow line of rain crossed the paper without leaving a mark.",
+      "Outside, the street was empty. In the window, someone stood behind me.",
+      "By morning the key had returned. No one could say which lock it belonged to.",
+      "You can hear the sea from this room, but the nearest coast is two days away.",
+      "I wrote the address on my hand. The ink was gone before I reached the door.",
+      "Every witness described the same light, but no two agreed on where it came from.",
+      "There is a second shadow in the photograph, falling toward the sun.",
+      "We left a space for the name. Years later, the blank still looks freshly made.",
+      "I have never been to this station. The conductor remembers me from last winter.",
+      "The window was shut from the inside. The rain on the sill had fallen upward.",
+      "Nothing was taken except the silence. We noticed only after the train had gone.",
+      "The note begins in my handwriting and ends with a date that has not happened.",
+      "At the edge of the frame, a hand points toward a room that is not in the house.",
+      "I kept the receipt because it was the only proof that the day had occurred.",
+      "The voice on the tape asks the same question each time, but the answer is different.",
+      "We found footprints leading into the garden. None returned to the path.",
+      "The door opens easily now. It did not open at all when the house was full.",
+      "The map folds along a crease that does not exist on the paper.",
+      "A single lamp remains lit across the street. That building has been empty for years.",
+      "If this record is accurate, one of us arrived before the invitation was sent.",
+      "The empty chair faces the wall. Each evening it turns a little toward the table.",
+      "I counted seven steps from the hall to the room. On the way back, there were eight.",
+      "The last line is missing from every copy, including the one I am holding now."
+    ];
+    const objects = ["brass key", "blue envelope", "silver button", "glass bead", "old receipt", "small mirror", "train ticket", "paper bird", "pocket watch", "damp photograph", "wooden comb", "red thread", "blank label", "room number", "folded map"];
+    const places = ["north stair", "garden gate", "locked pantry", "east corridor", "empty station", "upper landing", "west window", "music room", "stone bridge", "back entrance", "attic shelf", "river path", "blue room", "front desk", "last carriage"];
+    const times = ["6:10", "11:42", "just before dawn", "the final minute", "half past midnight", "the hour of rain", "5:03", "after the last train", "first light", "yesterday's noon"];
+    const speakers = ["MARA", "ELIOT", "THE RECORDER", "THE ARCHIVIST", "MARA"];
+    const imageTypes = ["woods", "sea", "street", "room"];
+    const plateCaptions = ["NORTH GARDEN", "LOW TIDE", "WEST PLATFORM", "ROOM 12", "NIGHT RECORD", "ARCHIVE COPY", "AFTER THE RAIN", "UNFILED"];
+    const romanParts = ["I", "II", "III", "IV", "V"];
+    const pages = Array.from({ length: 100 }, (_, pageIndex) => {
+      const sceneIndex = Math.floor(pageIndex / 4);
+      const scenePage = pageIndex % 4;
+      const blocks = Array.from({ length: 5 }, (_, blockIndex) => {
+        const template = storyLines[(pageIndex * 7 + blockIndex * 11) % storyLines.length];
+        const values = {
+          object: objects[(pageIndex * 3 + blockIndex * 5) % objects.length],
+          place: places[(pageIndex * 5 + blockIndex * 3) % places.length],
+          time: times[(pageIndex + blockIndex * 3) % times.length]
+        };
+        const text = template.replace(/\{(object|place|time)\}/g, (_, key) => values[key]);
+        return [speakers[(pageIndex + blockIndex) % speakers.length], text];
+      });
+      return {
+        title: sceneTitles[sceneIndex],
+        chapter: `PART ${romanParts[Math.floor(sceneIndex / 5)]} · FILE ${String(sceneIndex + 1).padStart(2, '0')} · LEAF ${scenePage + 1}`,
+        image: imageTypes[sceneIndex % imageTypes.length],
+        caption: `PLATE ${String(pageIndex + 1).padStart(3, '0')} · ${plateCaptions[pageIndex % plateCaptions.length]}`,
+        blocks
+      };
+    });
+
+    const leftPage = document.getElementById('leftPage');
+    const rightPage = document.getElementById('rightPage');
+    const flipForward = document.getElementById('flipForward');
+    const flipBackward = document.getElementById('flipBackward');
+    let spread = 0;
+    let turning = false;
+    let stream = null;
+    let scanTimer = null;
+    let neutral = null;
+    let smoothScore = null;
+    let baselineSamples = null;
+    let gazeSince = 0;
+    let lastTurnAt = 0;
+    let lastGazeDirection = 0;
+    let awaitingCenter = false;
+    let controlMode = 'hand';
+    let handLandmarker = null;
+    let handModulePromise = null;
+    let handRaf = 0;
+    let handFinishTimer = null;
+    let lastVideoTime = -1;
+    let previousHandX = null;
+    let handLastSeen = 0;
+    let handDrag = null;
+
+    function pageMarkup(page, pageIndex, side) {
+      const pageNum = String(pageIndex + 1).padStart(3, '0');
+      const photo = `<div class="photo photo-${page.image}" role="img" aria-label="Monochrome archival photograph"></div><div class="photo-caption">${page.caption}</div>`;
+      const index = `<div class="index-label">PLACE<br>INDEX</div><div class="index-list"><i>bedroom</i><span>12</span><i>garden</i><span>04</span><i>window</i><span>08</span><i>passage</i><span>21</span><i>time</i><span>18:42</span></div>`;
+      const blocks = page.blocks.map(([speaker, text]) => `<p class="dialogue"><span class="speaker">${speaker}</span><span class="body-copy">${text}</span></p>`).join('');
+      return `<div class="page-content"><div class="page-running"><span>THE NIGHT ARCHIVE</span><span>${pageNum} / 100</span></div><div class="page-layout"><aside class="side-column">${side === 'left' ? photo : index}</aside><div class="text-column"><div class="chapter">${page.chapter}</div><h2 class="page-title">${page.title}</h2>${blocks}</div></div><div class="folio"><span>FIELD NOTES FROM AN EMPTY HOUSE</span><span>${pageNum}</span></div></div>`;
+    }
+
+    function fillPage(node, pageIndex, side) {
+      if (pageIndex < 0 || pageIndex >= pages.length) {
+        node.innerHTML = '<div class="page-content blank-content" aria-label="Blank endpaper"></div>';
+        return;
+      }
+      node.innerHTML = pageMarkup(pages[pageIndex], pageIndex, side);
+    }
+
+    function mobilePageIndex(spreadIndex) {
+      return spreadIndex === pages.length / 2 ? pages.length - 1 : Math.min(spreadIndex * 2, pages.length - 1);
+    }
+
+    function renderSpread() {
+      const leftIndex = spread * 2 - 1;
+      const rightIndex = spread * 2;
+      if (window.matchMedia('(max-width: 600px)').matches) {
+        fillPage(leftPage, mobilePageIndex(spread), 'left');
+      } else {
+        fillPage(leftPage, leftIndex, 'left');
+        fillPage(rightPage, rightIndex, 'right');
+      }
+      const label = spread === 0
+        ? `PAGE 001 / ${pages.length}`
+        : spread === pages.length / 2
+          ? `PAGE ${String(pages.length).padStart(3,'0')} / ${pages.length}`
+          : `PAGES ${String(spread * 2).padStart(3,'0')} — ${String(spread * 2 + 1).padStart(3,'0')} / ${pages.length}`;
+      document.getElementById('pageLabel').textContent = label;
+      document.getElementById('progress').style.width = `${(spread / (pages.length / 2)) * 100}%`;
+      document.getElementById('previous').disabled = spread === 0 || turning;
+      document.getElementById('next').disabled = spread === pages.length / 2 || turning;
+    }
+
+    function makeFlipFace(container, pageIndex, side) {
+      const content = pageIndex < 0 || pageIndex >= pages.length
+        ? '<div class="page-content blank-content" aria-label="Blank endpaper"></div>'
+        : pageMarkup(pages[pageIndex], pageIndex, side);
+      container.innerHTML = `<article class="page page-${side}">${content}</article>`;
+    }
+
+    function turn(direction) {
+      if (turning) return;
+      const target = spread + direction;
+      if (target < 0 || target > pages.length / 2) return;
+      turning = true;
+      const front = direction > 0 ? document.getElementById('forwardFront') : document.getElementById('backwardFront');
+      const back = direction > 0 ? document.getElementById('forwardBack') : document.getElementById('backwardBack');
+      const sheet = direction > 0 ? flipForward : flipBackward;
+      const previousSpread = spread;
+      const mobile = window.matchMedia('(max-width: 600px)').matches;
+      if (direction > 0) {
+        makeFlipFace(front, mobile ? mobilePageIndex(previousSpread) : previousSpread * 2, mobile ? 'left' : 'right');
+        makeFlipFace(back, target * 2 - 1, 'left');
+        if (mobile) fillPage(leftPage, mobilePageIndex(target), 'left');
+        else fillPage(rightPage, target * 2, 'right');
+        sheet.classList.add('turn-forward');
+      } else {
+        makeFlipFace(front, mobile ? mobilePageIndex(previousSpread) : previousSpread * 2 - 1, 'left');
+        makeFlipFace(back, mobile ? mobilePageIndex(target) : target * 2, mobile ? 'left' : 'right');
+        if (mobile) fillPage(leftPage, mobilePageIndex(target), 'left');
+        else fillPage(leftPage, target * 2 - 1, 'left');
+        sheet.classList.add('turn-backward');
+      }
+      document.getElementById('previous').disabled = true;
+      document.getElementById('next').disabled = true;
+      window.setTimeout(() => {
+        spread = target;
+        renderSpread();
+        sheet.classList.remove('turn-forward', 'turn-backward');
+        turning = false;
+        renderSpread();
+        const firstPage = spread === 0 ? 1 : spread * 2;
+        const lastPage = spread === pages.length / 2 ? pages.length : Math.min(spread * 2 + 1, pages.length);
+        document.getElementById('announcer').textContent = firstPage === lastPage ? `Page ${firstPage} of ${pages.length}` : `Pages ${firstPage} to ${lastPage} of ${pages.length}`;
+      }, 960);
+    }
+
+    document.getElementById('next').addEventListener('click', () => turn(1));
+    document.getElementById('previous').addEventListener('click', () => turn(-1));
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowRight') { event.preventDefault(); turn(1); }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); turn(-1); }
+    });
+
+    const video = document.getElementById('camera');
+    const cameraToggle = document.getElementById('cameraToggle');
+    const sensorStatus = document.getElementById('sensorStatus');
+    const sensorMode = document.getElementById('sensorMode');
+    const gazeModeButton = document.getElementById('gazeMode');
+    const handModeButton = document.getElementById('handMode');
+    const readingNote = document.getElementById('readingNote');
+    const bookWrap = document.getElementById('bookWrap');
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const eyeRegions = [
+      { x: .25, y: .33, w: .19, h: .25 },
+      { x: .57, y: .33, w: .19, h: .25 }
+    ];
+
+    function percentile(values, p) {
+      if (!values.length) return 0;
+      values.sort((a,b) => a-b);
+      return values[Math.floor((values.length - 1) * p)];
+    }
+
+    function eyeScore(image, width, height, region) {
+      const x0 = Math.floor(region.x * width), y0 = Math.floor(region.y * height);
+      const rw = Math.floor(region.w * width), rh = Math.floor(region.h * height);
+      const gray = new Uint8Array(rw * rh);
+      const whites = [];
+      for (let y = 0; y < rh; y++) {
+        for (let x = 0; x < rw; x++) {
+          const i = ((y0 + y) * width + x0 + x) * 4;
+          const value = Math.round(image.data[i] * .299 + image.data[i + 1] * .587 + image.data[i + 2] * .114);
+          gray[y * rw + x] = value;
+          if (value > 146 && y > rh * .16 && y < rh * .86) whites.push(x);
+        }
+      }
+      if (whites.length < rw * rh * .025) return null;
+      const whiteCenter = whites.reduce((sum, x) => sum + x, 0) / whites.length;
+      const darkValues = Array.from(gray).filter((v, i) => {
+        const x = i % rw, y = Math.floor(i / rw);
+        return x > rw * .12 && x < rw * .88 && y > rh * .12 && y < rh * .9;
+      });
+      const threshold = Math.max(38, Math.min(78, percentile(darkValues, .24)));
+      const mask = new Uint8Array(rw * rh);
+      for (let y = Math.floor(rh * .1); y < rh * .91; y++) {
+        for (let x = Math.floor(rw * .1); x < rw * .9; x++) {
+          if (gray[y * rw + x] <= threshold) mask[y * rw + x] = 1;
+        }
+      }
+      const seen = new Uint8Array(mask.length);
+      let best = null;
+      const queue = new Int32Array(mask.length);
+      for (let seed = 0; seed < mask.length; seed++) {
+        if (!mask[seed] || seen[seed]) continue;
+        let head = 0, tail = 0, sumX = 0, sumY = 0, minX = rw, maxX = -1, minY = rh, maxY = -1;
+        queue[tail++] = seed; seen[seed] = 1;
+        while (head < tail) {
+          const pos = queue[head++], x = pos % rw, y = Math.floor(pos / rw);
+          sumX += x; sumY += y; minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx, ny = y + dy, next = ny * rw + nx;
+            if (nx >= 0 && nx < rw && ny >= 0 && ny < rh && mask[next] && !seen[next]) { seen[next] = 1; queue[tail++] = next; }
+          }
+        }
+        const area = tail, boxW = maxX - minX + 1, boxH = maxY - minY + 1, centerY = (minY + maxY) / 2;
+        if (area < 5 || area > rw * rh * .13 || boxW < 2 || boxH < 2 || boxW > rw * .43 || boxH > rh * .8) continue;
+        if (centerY < rh * .2 || centerY > rh * .8) continue;
+        const centerX = sumX / area;
+        const score = area - Math.abs(centerY - rh * .5) * .6 - Math.abs(centerX - rw * .5) * .08;
+        if (!best || score > best.score) best = { centerX, score };
+      }
+      if (!best) return null;
+      return (best.centerX - whiteCenter) / rw;
+    }
+
+    function scanEyes() {
+      if (!stream || controlMode !== 'gaze' || video.readyState < 2) return;
+      const w = video.videoWidth, h = video.videoHeight;
+      if (!w || !h) return;
+      canvas.width = w; canvas.height = h;
+      context.save(); context.translate(w, 0); context.scale(-1, 1); context.drawImage(video, 0, 0, w, h); context.restore();
+      const image = context.getImageData(0, 0, w, h);
+      const scores = eyeRegions.map(region => eyeScore(image, w, h, region)).filter(value => value !== null && Number.isFinite(value));
+      if (!scores.length) {
+        sensorStatus.textContent = 'Position your eyes within the camera frame';
+        return;
+      }
+      const raw = scores.reduce((a,b) => a+b, 0) / scores.length;
+      smoothScore = smoothScore === null ? raw : smoothScore * .72 + raw * .28;
+      if (neutral === null) {
+        if (baselineSamples) baselineSamples.push(smoothScore);
+        if (baselineSamples && baselineSamples.length >= 6) {
+          const samples = baselineSamples.slice().sort((a,b) => a-b);
+          neutral = samples[Math.floor(samples.length / 2)];
+          baselineSamples = null;
+          sensorMode.textContent = 'GAZE · TRACKING';
+          sensorStatus.textContent = 'Tracking gaze · look at the book';
+        } else {
+          sensorStatus.textContent = 'Look at the book while tracking starts automatically';
+        }
+        return;
+      }
+      const delta = smoothScore - neutral;
+      const direction = delta > .115 ? 1 : delta < -.115 ? -1 : 0;
+      if (!direction) {
+        gazeSince = 0; lastGazeDirection = 0; awaitingCenter = false;
+        sensorStatus.textContent = 'Tracking gaze · look at the book';
+        return;
+      }
+      if (awaitingCenter) {
+        sensorStatus.textContent = 'Page turned · return your gaze to the center';
+        return;
+      }
+      if (lastGazeDirection !== direction) { lastGazeDirection = direction; gazeSince = performance.now(); }
+      const looking = direction > 0 ? 'right' : 'left';
+      const elapsed = performance.now() - gazeSince;
+      sensorStatus.textContent = `Looking ${looking} · ${elapsed > 400 ? 'turning page' : 'hold your gaze'}`;
+      if (elapsed > 560 && performance.now() - lastTurnAt > 1250) {
+        turn(direction);
+        lastTurnAt = performance.now();
+        gazeSince = 0; lastGazeDirection = 0; awaitingCenter = true;
+      }
+    }
+
+    function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+
+    function setModeButtons() {
+      gazeModeButton.classList.toggle('mode-selected', controlMode === 'gaze');
+      gazeModeButton.setAttribute('aria-pressed', String(controlMode === 'gaze'));
+      handModeButton.classList.toggle('mode-selected', controlMode === 'hand');
+      handModeButton.setAttribute('aria-pressed', String(controlMode === 'hand'));
+      readingNote.innerHTML = controlMode === 'hand'
+        ? '<strong>Move left</strong> to advance · move right to go back<br>Page position and speed match your hand<br>Move your hand out of frame to release'
+        : '<strong>Look right</strong> to turn left &nbsp; / &nbsp; <strong>Look left</strong> to turn right<br>Tracks the dark pupil against the lighter eye';
+    }
+
+    async function ensureHandLandmarker() {
+      if (handLandmarker) return handLandmarker;
+      if (!handModulePromise) {
+        handModulePromise = (async () => {
+          const { FilesetResolver, HandLandmarker } = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.mjs');
+          const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm');
+          const modelAssetPath = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+          const options = { baseOptions: { modelAssetPath, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 2 };
+          try {
+            return await HandLandmarker.createFromOptions(vision, options);
+          } catch (gpuError) {
+            return await HandLandmarker.createFromOptions(vision, { ...options, baseOptions: { modelAssetPath, delegate: 'CPU' } });
+          }
+        })();
+      }
+      try {
+        handLandmarker = await handModulePromise;
+        return handLandmarker;
+      } finally {
+        handModulePromise = null;
+      }
+    }
+
+    function finishHandDrag(commit, immediate = false) {
+      if (!handDrag) return;
+      const drag = handDrag;
+      drag.phase = 'settling';
+      if (handFinishTimer) window.clearTimeout(handFinishTimer);
+      const sign = drag.direction > 0 ? -1 : 1;
+      const endTransform = `rotateY(${commit ? sign * 180 : 0}deg)`;
+      const remaining = commit ? 1 - drag.progress : drag.progress;
+      const speed = Math.max(.08, Math.abs(drag.velocity));
+      const duration = immediate ? 0 : clamp((remaining * drag.range / speed) * 1000, 90, 1100);
+      drag.sheet.classList.remove('hand-dragging');
+      drag.sheet.classList.add('hand-settling');
+      drag.sheet.style.setProperty('--settle-duration', `${duration}ms`);
+      drag.sheet.style.setProperty('--turn-shadow', commit ? '.08' : '0');
+      drag.sheet.style.setProperty('--turn-edge', commit ? '.18' : '0');
+      drag.sheet.style.transition = duration ? `transform ${duration}ms linear, filter ${duration}ms linear` : 'none';
+      drag.sheet.style.transform = endTransform;
+      drag.front.style.transition = duration ? `opacity ${duration}ms linear` : 'none';
+      drag.back.style.transition = duration ? `opacity ${duration}ms linear` : 'none';
+      drag.front.style.opacity = commit ? '0' : '1';
+      drag.back.style.opacity = commit ? '1' : '0';
+
+      const complete = () => {
+        if (handDrag !== drag) return;
+        if (commit) spread = drag.target;
+        drag.sheet.classList.remove('hand-dragging', 'hand-settling');
+        drag.sheet.style.transition = '';
+        drag.sheet.style.transform = '';
+        drag.sheet.style.removeProperty('--turn-shadow');
+        drag.sheet.style.removeProperty('--turn-edge');
+        drag.sheet.style.removeProperty('--settle-duration');
+        drag.front.style.removeProperty('opacity');
+        drag.front.style.removeProperty('transition');
+        drag.back.style.removeProperty('opacity');
+        drag.back.style.removeProperty('transition');
+        handDrag = null;
+        handFinishTimer = null;
+        turning = false;
+        previousHandX = null;
+        renderSpread();
+        sensorStatus.textContent = commit ? 'Page turned · move your right hand again' : 'Page restored · move your right hand again';
+      };
+      if (immediate) complete();
+      else handFinishTimer = window.setTimeout(complete, duration + 24);
+    }
+
+    function beginHandDrag(direction, originX, now) {
+      const target = spread + direction;
+      if (target < 0 || target > pages.length / 2) {
+        sensorStatus.textContent = target < 0 ? 'Already at the first spread' : 'Already at the last spread';
+        return false;
+      }
+      const mobile = window.matchMedia('(max-width: 600px)').matches;
+      const sheet = direction > 0 ? flipForward : flipBackward;
+      const front = document.getElementById(direction > 0 ? 'forwardFront' : 'backwardFront');
+      const back = document.getElementById(direction > 0 ? 'forwardBack' : 'backwardBack');
+      const bookWidth = bookWrap.getBoundingClientRect().width;
+      const leafWidth = mobile ? bookWidth : bookWidth / 2;
+      if (direction > 0) {
+        makeFlipFace(front, mobile ? mobilePageIndex(spread) : spread * 2, mobile ? 'left' : 'right');
+        makeFlipFace(back, target * 2 - 1, 'left');
+        if (mobile) fillPage(leftPage, mobilePageIndex(target), 'left');
+        else fillPage(rightPage, target * 2, 'right');
+      } else {
+        makeFlipFace(front, mobile ? mobilePageIndex(spread) : spread * 2 - 1, 'left');
+        makeFlipFace(back, mobile ? mobilePageIndex(target) : target * 2, mobile ? 'left' : 'right');
+        if (mobile) fillPage(leftPage, mobilePageIndex(target), 'left');
+        else fillPage(leftPage, target * 2 - 1, 'left');
+      }
+      sheet.classList.remove('turn-forward', 'turn-backward', 'hand-settling');
+      sheet.classList.add('hand-dragging');
+      sheet.style.transition = 'none';
+      sheet.style.setProperty('--turn-shadow', '0');
+      sheet.style.setProperty('--turn-edge', '.16');
+      sheet.style.transform = 'rotateY(0deg)';
+      front.style.transition = 'none';
+      back.style.transition = 'none';
+      front.style.opacity = '1';
+      back.style.opacity = '0';
+      turning = true;
+      document.getElementById('previous').disabled = true;
+      document.getElementById('next').disabled = true;
+      handDrag = {
+        direction, target, originX, lastX: originX, lastAt: now,
+        lastSeen: now, progress: 0, velocity: 0, phase: 'dragging', sheet, mobile,
+        range: leafWidth / Math.max(1, window.innerWidth), front, back
+      };
+      return true;
+    }
+
+    function updateHandMotion(screenX, now) {
+      handLastSeen = now;
+      if (handDrag?.phase === 'settling') return;
+      if (turning && !handDrag) {
+        previousHandX = screenX;
+        return;
+      }
+      if (!handDrag) {
+        if (previousHandX === null) {
+          previousHandX = screenX;
+          sensorStatus.textContent = 'Right hand detected · move it left or right';
+          return;
+        }
+        const dx = screenX - previousHandX;
+        if (Math.abs(dx) > .012) {
+          const direction = dx < 0 ? 1 : -1;
+          if (!beginHandDrag(direction, previousHandX, now)) {
+            previousHandX = screenX;
+            return;
+          }
+        } else {
+          previousHandX = screenX;
+          return;
+        }
+      }
+
+      const drag = handDrag;
+      const elapsed = Math.max(1, now - drag.lastAt);
+      drag.velocity = (screenX - drag.lastX) / (elapsed / 1000);
+      drag.lastX = screenX;
+      drag.lastAt = now;
+      drag.lastSeen = now;
+      const travel = drag.direction > 0 ? drag.originX - screenX : screenX - drag.originX;
+      drag.progress = clamp(travel / drag.range, 0, 1);
+      const sign = drag.direction > 0 ? -1 : 1;
+      const shadow = Math.sin(Math.PI * drag.progress) * .34;
+      const edge = .16 + Math.sin(Math.PI * drag.progress) * .72;
+      const reveal = clamp((drag.progress - .46) / .10, 0, 1);
+      drag.sheet.style.setProperty('--turn-shadow', shadow.toFixed(3));
+      drag.sheet.style.setProperty('--turn-edge', edge.toFixed(3));
+      drag.sheet.style.transform = `rotateY(${sign * drag.progress * 180}deg)`;
+      drag.front.style.opacity = String(1 - reveal);
+      drag.back.style.opacity = String(reveal);
+      sensorStatus.textContent = `Right hand · page follows at ${Math.round(drag.progress * 100)}%`;
+      previousHandX = screenX;
+    }
+
+    function rightHandLandmarks(result) {
+      const landmarks = result.landmarks || [];
+      const handedness = result.handednesses || result.handedness || [];
+      for (let index = 0; index < landmarks.length; index++) {
+        const raw = handedness[index];
+        const category = Array.isArray(raw) ? raw[0] : raw;
+        const name = String(category?.categoryName || category?.displayName || category?.label || '').toLowerCase();
+        if (name === 'right' && (category?.score == null || category.score >= .55)) return landmarks[index];
+      }
+      return null;
+    }
+
+    function handCenterX(landmarks) {
+      const palmPoints = [0, 5, 9, 13, 17];
+      const center = palmPoints.reduce((sum, index) => sum + landmarks[index].x, 0) / palmPoints.length;
+      return 1 - center;
+    }
+
+    function handRenderLoop() {
+      if (!stream || controlMode !== 'hand' || !handLandmarker) { handRaf = 0; return; }
+      if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+        lastVideoTime = video.currentTime;
+        const now = performance.now();
+        try {
+          const result = handLandmarker.detectForVideo(video, now);
+          const rightHand = rightHandLandmarks(result);
+          if (rightHand) updateHandMotion(handCenterX(rightHand), now);
+          else {
+            if (!handDrag) previousHandX = null;
+            if (handDrag && handDrag.phase === 'dragging' && now - handLastSeen > 220) {
+              finishHandDrag(handDrag.progress >= .42);
+            } else if (!handDrag) {
+              sensorStatus.textContent = 'Show your right hand to the camera';
+            }
+          }
+        } catch (error) {
+          sensorStatus.textContent = 'Hand tracking paused · check the camera view';
+        }
+      }
+      handRaf = requestAnimationFrame(handRenderLoop);
+    }
+
+    async function startHandTracking() {
+      if (scanTimer) window.clearInterval(scanTimer);
+      scanTimer = null;
+      sensorMode.textContent = 'RIGHT HAND · LOADING';
+      sensorStatus.textContent = 'Loading the hand tracker…';
+      try {
+        await ensureHandLandmarker();
+        if (!stream) {
+          if (handLandmarker && typeof handLandmarker.close === 'function') handLandmarker.close();
+          handLandmarker = null;
+          return;
+        }
+        if (controlMode !== 'hand') return;
+        previousHandX = null;
+        lastVideoTime = -1;
+        sensorMode.textContent = 'RIGHT HAND · TRACKING';
+        sensorStatus.textContent = 'Show your right hand to the camera';
+        if (!handRaf) handRaf = requestAnimationFrame(handRenderLoop);
+      } catch (error) {
+        sensorMode.textContent = 'RIGHT HAND · UNAVAILABLE';
+        sensorStatus.textContent = 'Could not load the hand tracker · check your connection';
+      }
+    }
+
+    function stopHandTracking() {
+      if (handRaf) cancelAnimationFrame(handRaf);
+      handRaf = 0;
+      previousHandX = null;
+      if (handDrag) finishHandDrag(false, true);
+      handLastSeen = 0;
+    }
+
+    function startGazeTracking() {
+      if (scanTimer) window.clearInterval(scanTimer);
+      neutral = null;
+      smoothScore = null;
+      baselineSamples = [];
+      sensorMode.textContent = 'GAZE · STARTING';
+      sensorStatus.textContent = 'Center your gaze while tracking starts automatically';
+      scanTimer = window.setInterval(scanEyes, 85);
+    }
+
+    async function setControlMode(mode) {
+      if (mode === controlMode) return;
+      controlMode = mode;
+      setModeButtons();
+      if (stream) {
+        if (mode === 'hand') {
+          if (scanTimer) window.clearInterval(scanTimer);
+          scanTimer = null;
+          stopHandTracking();
+          await startHandTracking();
+        } else {
+          stopHandTracking();
+          startGazeTracking();
+        }
+      } else {
+        sensorMode.textContent = mode === 'hand' ? 'RIGHT HAND · OFF' : 'GAZE · OFF';
+        sensorStatus.textContent = mode === 'hand' ? 'Enable the camera, then move your right hand' : 'Enable the camera to turn pages with your gaze';
+      }
+    }
+
+    async function startCamera() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        sensorStatus.textContent = 'Camera access requires a secure page (HTTPS or localhost)';
+        return;
+      }
+      cameraToggle.disabled = true;
+      sensorStatus.textContent = 'Waiting for camera access…';
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+        video.srcObject = stream;
+        await video.play();
+        cameraToggle.textContent = 'Disable camera';
+        cameraToggle.classList.remove('primary');
+        if (controlMode === 'hand') await startHandTracking();
+        else startGazeTracking();
+      } catch (error) {
+        if (stream) stream.getTracks().forEach(track => track.stop());
+        stream = null;
+        sensorMode.textContent = controlMode === 'hand' ? 'RIGHT HAND · OFF' : 'GAZE · OFF';
+        sensorStatus.textContent = error && error.name === 'NotAllowedError' ? 'Allow camera access in your browser to continue' : 'The camera could not be started';
+      }
+      cameraToggle.disabled = false;
+    }
+
+    function stopCamera() {
+      if (scanTimer) window.clearInterval(scanTimer);
+      scanTimer = null;
+      stopHandTracking();
+      if (stream) stream.getTracks().forEach(track => track.stop());
+      stream = null;
+      video.srcObject = null;
+      neutral = null; smoothScore = null; baselineSamples = null;
+      if (handLandmarker && typeof handLandmarker.close === 'function') handLandmarker.close();
+      handLandmarker = null;
+      sensorMode.textContent = controlMode === 'hand' ? 'RIGHT HAND · OFF' : 'GAZE · OFF';
+      sensorStatus.textContent = controlMode === 'hand' ? 'Enable the camera, then move your right hand' : 'Enable the camera to turn pages with your gaze';
+      cameraToggle.textContent = 'Enable camera';
+      cameraToggle.classList.add('primary');
+    }
+
+    gazeModeButton.addEventListener('click', () => setControlMode('gaze'));
+    handModeButton.addEventListener('click', () => setControlMode('hand'));
+    cameraToggle.addEventListener('click', () => stream ? stopCamera() : startCamera());
+    setModeButtons();
+    renderSpread();
+  </script>
+</body>
+</html>
